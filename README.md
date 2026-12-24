@@ -26,7 +26,7 @@ An interactive **Streamlit** and **OpenCV** web application for real-time digita
 
 ```text
 cgip-image-enhancer/
-├── app.py              # Main Streamlit application
+├── main.py             # Main Streamlit application
 ├── requirements.txt    # Python dependencies
 └── README.md           # Project documentation
 ```
@@ -35,9 +35,9 @@ cgip-image-enhancer/
 
 ## Installation
 
-1. **Clone or create your project folder** and place your Streamlit script in `app.py`.
+1. **Clone the repository** and navigate into the project folder containing `main.py`.
 
-2. **Create a `requirements.txt` file** with:
+2. **Verify `requirements.txt`** contains:
    ```text
    streamlit
    opencv-python
@@ -57,7 +57,7 @@ cgip-image-enhancer/
 Start the Streamlit server from your project directory:
 
 ```bash
-streamlit run app.py
+streamlit run main.py
 ```
 
 Your browser will open automatically at `http://localhost:8501`.

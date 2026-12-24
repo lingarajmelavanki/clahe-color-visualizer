@@ -1,6 +1,6 @@
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps, UnidentifiedImageError
 import streamlit as st
 
 st.set_page_config(
@@ -33,15 +33,22 @@ def apply_clahe_lab(img_bgr: np.ndarray, clip_limit: float = 2.0, grid_size: int
 
 def apply_gamma(img_bgr: np.ndarray, gamma: float) -> np.ndarray:
     """Power-law (gamma) intensity transformation using a 256-entry lookup table."""
-    inv_gamma = 1.0 / max(gamma, 0.01)
-    lut = np.array([((i / 255.0) ** inv_gamma) * 255.0 for i in range(256)], dtype=np.uint8)
+    safe_gamma = max(gamma, 0.01)
+    if abs(safe_gamma - 1.0) < 1e-6:
+        return img_bgr.copy()
+    inv_gamma = 1.0 / safe_gamma
+    lut = np.clip(
+        np.rint(((np.arange(256, dtype=np.float32) / 255.0) ** inv_gamma) * 255.0),
+        0,
+        255,
+    ).astype(np.uint8)
     return cv2.LUT(img_bgr, lut)
 
 
 def apply_sharpen(img_bgr: np.ndarray, amount: float, sigma: float = 1.8) -> np.ndarray:
     """Unsharp masking for edge sharpening."""
     if amount <= 0:
-        return img_bgr
+        return img_bgr.copy()
     blurred = cv2.GaussianBlur(img_bgr, (0, 0), sigmaX=sigma)
     return cv2.addWeighted(img_bgr, 1.0 + amount, blurred, -amount, 0)
 
@@ -53,10 +60,13 @@ def apply_color_mode(
     sat_scale: float,
 ) -> np.ndarray:
     """Adjust HSV channels and optionally map grayscale intensity to a pseudo-color map."""
-    hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV).astype(np.float32)
-    hsv[:, :, 0] = (hsv[:, :, 0] + hue_shift) % 180.0
-    hsv[:, :, 1] = np.clip(hsv[:, :, 1] * sat_scale, 0.0, 255.0)
-    out = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
+    if hue_shift != 0 or abs(sat_scale - 1.0) > 1e-6:
+        hsv = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2HSV).astype(np.float32)
+        hsv[:, :, 0] = (hsv[:, :, 0] + hue_shift) % 180.0
+        hsv[:, :, 1] = np.clip(np.rint(hsv[:, :, 1] * sat_scale), 0.0, 255.0)
+        out = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
+    else:
+        out = img_bgr.copy()
 
     colormaps = {
         "Original / HSV Adjusted": None,
@@ -72,6 +82,16 @@ def apply_color_mode(
     return out
 
 
+def load_image_bgr(file_obj) -> np.ndarray | None:
+    """Safely load an uploaded/camera image, respecting EXIF orientation."""
+    try:
+        with Image.open(file_obj) as pil_img:
+            pil_img = ImageOps.exif_transpose(pil_img).convert("RGB")
+            return cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
+    except (UnidentifiedImageError, OSError):
+        return None
+
+
 # ---------------- Sidebar: Input & Controls ----------------
 st.sidebar.header("1. Input Image")
 input_source = st.sidebar.radio(
@@ -84,8 +104,12 @@ original_bgr = None
 if input_source == "Upload File (JPG/PNG)":
     uploaded = st.sidebar.file_uploader("Upload JPG / PNG", type=["jpg", "jpeg", "png"])
     if uploaded is not None:
-        pil_img = Image.open(uploaded).convert("RGB")
-        original_bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
+        loaded = load_image_bgr(uploaded)
+        if loaded is not None:
+            original_bgr = loaded
+        else:
+            st.sidebar.error("Could not read the uploaded file as a valid image. Showing built-in test pattern.")
+            original_bgr = make_sample_image()
     else:
         st.sidebar.info("No file uploaded yet — showing built-in test pattern.")
         original_bgr = make_sample_image()
@@ -93,8 +117,12 @@ if input_source == "Upload File (JPG/PNG)":
 elif input_source == "Camera Snapshot":
     camera_photo = st.camera_input("Take a photo")
     if camera_photo is not None:
-        pil_img = Image.open(camera_photo).convert("RGB")
-        original_bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
+        loaded = load_image_bgr(camera_photo)
+        if loaded is not None:
+            original_bgr = loaded
+        else:
+            st.error("Could not read the captured photo. Showing built-in test pattern.")
+            original_bgr = make_sample_image()
     else:
         st.info("Capture a photo above or switch input source in the sidebar.")
         original_bgr = make_sample_image()
@@ -142,11 +170,11 @@ st.markdown(f"**Resolution:** `{w} × {h}` px | **Mode:** `{color_mode}`")
 col1, col2 = st.columns(2)
 with col1:
     st.subheader("Original Image")
-    st.image(orig_rgb, use_container_width=True)
+    st.image(orig_rgb, width="stretch")
 
 with col2:
     st.subheader("Processed Output")
-    st.image(proc_rgb, use_container_width=True)
+    st.image(proc_rgb, width="stretch")
 
 # Download button
 success, buf = cv2.imencode(".png", processed)
