@@ -22,6 +22,23 @@ An interactive **Streamlit** and **OpenCV** web application for real-time digita
 
 ---
 
+## Why This Project Is Different
+
+Unlike typical CLI-based OpenCV mini-projects or aesthetic-only photo editors, this app combines **perceptually accurate enhancement**, **scientific pseudo-color generation**, and **real-time interactivity** in a single lightweight tool.
+
+| Aspect | Typical Basic Scripts / Editors | This Project |
+| --- | --- | --- |
+| **Contrast Enhancement** | Global histogram equalization or RGB stretching (often washes out colors) | **CLAHE in `CIELAB` space** on the `L` channel only (`8×8` tiles, adjustable clip limit) — boosts local detail while preserving color balance |
+| **Workflow** | Hardcoded paths with static `cv2.imshow()` windows | **Live Streamlit web UI** with real-time sliders, side-by-side comparison, and one-click PNG download |
+| **Color Output** | Aesthetic filters only | **Enhancement + scientific pseudo-color colormaps** (`Turbo`, `Inferno`, `Ocean`, `Bone`) in one pipeline; HSV tuning runs before grayscale mapping so you can steer which tones stand out |
+| **Testing & Input** | Requires preparing local sample files manually | **Built-in synthetic test pattern** (`make_sample_image()`) plus file upload (`JPG`/`PNG`) and live webcam snapshot |
+| **Image Fidelity** | Unnecessary lossy color conversions, truncated LUTs, rotated phone photos | **Lossless neutral bypass** (skips HSV round-trip and gamma math at default values), **rounded 256-entry `cv2.LUT`**, **EXIF auto-orientation**, and safe error handling for invalid files |
+| **Transparency & Privacy** | Heavy desktop software or cloud/black-box AI tools | **~190 lines of readable Python**, fully local execution with no external APIs or uploads |
+
+> **Scope note:** This is intentionally focused on fast, explainable CGIP algorithms and interactive experimentation rather than replacing full layered editors like Photoshop or GIMP.
+
+---
+
 ## Project Structure
 
 ```text
